@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOOR - Cozy AI</title>
+<style>
+*{box-sizing:border-box}body{background:#0f0f0f;color:white;font-family:Arial;margin:0;display:flex;height:100vh}
+.sidebar{width:220px;background:#1a1a1a;display:flex;flex-direction:column;padding:10px}
+.sidebar h3{text-align:center;color:#ffcf9e;margin:10px 0}
+.sidebar button{background:#ff9e6d;border:none;padding:10px;border-radius:10px;font-weight:bold;cursor:pointer;margin-bottom:10px}
+#list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+.chatItem{background:#2a2a2a;padding:10px;border-radius:10px;cursor:pointer;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chatItem.active{background:#ff9e6d;color:black}
+.main{flex:1;display:flex;flex-direction:column;padding:10px}
+.main h2{text-align:center;color:#ffcf9e;margin:5px}
+#chat{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:10px}
+.you{align-self:flex-end;background:#ff9e6d;color:black;padding:10px 14px;border-radius:18px 18px 4px 18px;max-width:80%}
+.noor{align-self:flex-start;background:#2a2a2a;padding:10px 14px;border-radius:18px 18px 18px 4px;max-width:85%}
+#row{display:flex;gap:8px}
+input{flex:1;padding:14px;border-radius:20px;border:none;background:#222;color:white;outline:none}
+#row button{padding:14px 20px;border-radius:20px;border:none;background:#ff9e6d;font-weight:bold}
+@media(max-width:600px){.sidebar{width:150px}}
+</style>
+</head>
+<body>
+<div class="sidebar">
+<h3>NOOR AI</h3>
+<button onclick="newChat()">+ New Chat</button>
+<div id="list"></div>
+</div>
+<div class="main">
+<h2>NOOR - Cozy AI</h2>
+<div id="chat"></div>
+<div id="row">
+<input id="q" placeholder="Ask NOOR anything..." onkeypress="if(event.key==='Enter')ask()">
+<button onclick="ask()">Send</button>
+</div>
+</div>
+<script>
+const KEY="PASTE_YOUR_KEY_HERE";
+let chats=JSON.parse(localStorage.getItem('noor_chats')||'[]');
+let cur=null;
+function save(){localStorage.setItem('noor_chats',JSON.stringify(chats));renderList();}
+function newChat(){let id=Date.now();chats.unshift({id:id,title:'New Chat',msgs:[]});cur=id;save();render();}
+function renderList(){let l=document.getElementById('list');l.innerHTML='';chats.forEach(c=>{let d=document.createElement('div');d.className='chatItem'+(c.id===cur?' active':'');d.textContent=c.title;d.onclick=()=>{cur=c.id;renderList();render();};l.appendChild(d);});}
+function render(){let ch=document.getElementById('chat');ch.innerHTML='';let c=chats.find(x=>x.id===cur);if(!c)return;c.msgs.forEach(m=>{let d=document.createElement('div');d.className=m.role==='user'?'you':'noor';d.textContent=m.text;ch.appendChild(d);});ch.scrollTop=ch.scrollHeight;}
+async function ask(){
+let inp=document.getElementById('q');let q=inp.value.trim();if(!q)return;
+if(!cur)newChat();
+let c=chats.find(x=>x.id===cur);
+if(c.msgs.length===0)c.title=q.slice(0,25);
+c.msgs.push({role:'user',text:q});inp.value='';render();save();
+c.msgs.push({role:'noor',text:'Thinking...'});render();
+// MEMORY FIX - Send last 10 messages, not just last one!
+let history=c.msgs.slice(-11,-1).map(m=>({role:m.role==='user'?'user':'assistant',content:m.text}));
+history.push({role:'user',content:q});
+let r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+KEY,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-20b",max_tokens:350,messages:[{role:"system",content:"You are NOOR, a cozy friendly AI. RULES: 1. REMEMBER everything user said in this chat - name, topic, university. Never ask 'what do you need help with' if they already told you. 2. Normally answer in 1-3 short simple sentences. No ** or ###. 3. If user says step by step, give direct numbered steps, 5-6 steps, each 1 short line. Do NOT ask back, just give steps. 4. Be direct, not repetitive. Do not say 'Tell me more'."},...history]})});
+let d=await r.json();
+let raw=d.choices?.[0]?.message?.content||"Error, try again";
+let ans=raw.replaceAll("**","").replaceAll("###","").replaceAll("*","").replaceAll("#","");
+c.msgs[c.msgs.length-1].text=ans;render();save();
+}
+if(chats.length===0)newChat();else{cur=chats[0].id;}
+renderList();render();
+</script>
+</body>
+</html>
